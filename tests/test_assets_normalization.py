@@ -143,3 +143,21 @@ async def test_provider_intraday_usa_datetime_iso(monkeypatch):
     p = _provider(monkeypatch, FakeStock({"regularMarketPrice": 1}, hist=df))
     assert (await p.get_history("AAPL", "1d", "5m"))[0].date.startswith("2024-01-02T14:30")
     assert (await p.get_history("AAPL", "1mo", "1d"))[0].date == "2024-01-02"
+
+
+class DownProvider(FakeProvider):
+    async def get_quote(self, t):
+        raise RuntimeError("*** YAHOO! FINANCE IS CURRENTLY DOWN! ***")
+
+    async def get_news(self, t):
+        raise RuntimeError("*** YAHOO! FINANCE IS CURRENTLY DOWN! ***")
+
+
+async def test_provedor_fora_do_ar_vira_502_e_nao_cacheia():
+    cache = FakeCache()
+    service = AssetService(provider=DownProvider(), cache=cache)
+    for call in (service.get_news("PETR4"), service.get_asset_quote("PETR4")):
+        with pytest.raises(HTTPException) as exc:
+            await call
+        assert exc.value.status_code == 502
+    assert cache.store == {}

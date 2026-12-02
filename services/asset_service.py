@@ -1,5 +1,6 @@
 import json
 import asyncio
+import logging
 import yfinance as yf
 from fastapi import HTTPException
 from typing import List, Optional
@@ -7,6 +8,15 @@ from models.asset import Asset, AssetQuote
 from infrastructure.cache import ICacheProvider
 from fastapi.concurrency import run_in_threadpool
 from infrastructure.providers import IAssetProvider, format_ticker
+
+logger = logging.getLogger(__name__)
+
+
+def _provider_down(ticker: str, exc: Exception) -> HTTPException:
+    """Falha do Yahoo (fora do ar, rede) vira 502 tratado: um 500 não tratado
+    sai sem headers CORS e o navegador mostra erro de CORS em vez do real."""
+    logger.warning("Provedor de dados falhou para %s: %s: %s", ticker, type(exc).__name__, exc)
+    return HTTPException(status_code=502, detail="Provedor de dados indisponível. Tente novamente em instantes.")
 
 
 class AssetService:
@@ -29,6 +39,8 @@ class AssetService:
             quote = await self.provider.get_quote(ticker_upper)
         except ValueError as e:
             raise HTTPException(status_code=404, detail=str(e))
+        except Exception as e:
+            raise _provider_down(ticker_upper, e)
 
         # 3. Integração da Lógica de Ícone (Yahoo Finance)
         try:
@@ -121,6 +133,8 @@ class AssetService:
             data = await fetch_func()
         except ValueError as e:  # ticker inexistente: 404, nada vai pro cache
             raise HTTPException(status_code=404, detail=str(e))
+        except Exception as e:
+            raise _provider_down(key, e)
         # Se for uma lista de objetos Pydantic, converte para JSON
         json_data = json.dumps([i.dict() for i in data]) if isinstance(data, list) else data.json()
         await self.cache.set(key, json_data, ttl=ttl)
