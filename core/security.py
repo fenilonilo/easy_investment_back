@@ -13,10 +13,6 @@ pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login")
 
 def get_password_hash(password: str) -> str:
-    print("PASSWORD RECEIVED:", repr(password))
-    print("TYPE:", type(password))
-    print("LENGTH CHARS:", len(password))
-    print("LENGTH BYTES:", len(password.encode("utf-8")))
     return pwd_context.hash(password)
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
