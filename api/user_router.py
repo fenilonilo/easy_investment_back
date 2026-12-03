@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 
@@ -87,3 +87,56 @@ def update_user(
     db.refresh(db_user)
 
     return db_user
+
+
+# --------------------------------------------------------------- foto de perfil
+
+AVATAR_MAX_BYTES = 2 * 1024 * 1024
+
+
+def _image_mime(data: bytes):
+    """Tipo pelo conteúdo (assinatura), não pelo header/nome que o cliente manda."""
+    if data.startswith(bytes.fromhex("ffd8ff")):
+        return "image/jpeg"
+    if data.startswith(bytes.fromhex("89504e470d0a1a0a")):
+        return "image/png"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+@router.put("/me/avatar", response_model=UserResponse)
+async def upload_avatar(
+        file: UploadFile = File(...),
+        db: Session = Depends(get_db),
+        current_user: User = Depends(get_current_user),
+):
+    """Envia ou troca a foto de perfil (JPEG, PNG ou WebP, até 2 MB)."""
+    data = await file.read(AVATAR_MAX_BYTES + 1)
+    if len(data) > AVATAR_MAX_BYTES:
+        raise HTTPException(status_code=413, detail="A foto deve ter no máximo 2 MB.")
+    mime = _image_mime(data)
+    if not mime:
+        raise HTTPException(status_code=415, detail="Envie uma imagem JPEG, PNG ou WebP.")
+    current_user.avatar, current_user.avatar_mime = data, mime
+    db.add(current_user)
+    db.commit()
+    db.refresh(current_user)
+    return current_user
+
+
+@router.get("/me/avatar")
+def get_avatar(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    """Bytes da foto do usuário logado; 404 se não tiver."""
+    if not current_user.avatar_mime:
+        raise HTTPException(status_code=404, detail="Sem foto de perfil.")
+    return Response(content=current_user.avatar, media_type=current_user.avatar_mime,
+                    headers={"Cache-Control": "private, no-cache"})
+
+
+@router.delete("/me/avatar", status_code=status.HTTP_204_NO_CONTENT)
+def delete_avatar(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    """Remove a foto de perfil (idempotente)."""
+    current_user.avatar, current_user.avatar_mime = None, None
+    db.add(current_user)
+    db.commit()

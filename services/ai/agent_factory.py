@@ -35,7 +35,7 @@ def build_agent(
         # Sem knowledge acessível não adianta oferecer a tool de busca.
         search_knowledge=knowledge is not None,
         tools=[
-            *build_asset_tools(asset_service),
+            *build_asset_tools(asset_service, user_ctx.investor_profile),
             *build_watchlist_tools(user_ctx.id),
         ],
         user_id=user_ctx.user_id,

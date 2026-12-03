@@ -1,7 +1,8 @@
 import json
 from fastapi import APIRouter, Depends, Query
 from typing import List, Literal, Optional
-from models.asset import AssetQuote, HistoryPoint, Dividend, Financials, NewsItem, Asset
+from models.asset import AssetQuote, HistoryPoint, Dividend, Financials, NewsItem, Asset, Indicators
+from models.user import User
 from core.security import get_current_user
 from services.asset_service import AssetService
 from infrastructure.cache import RedisCache
@@ -61,3 +62,13 @@ async def get_asset_dividends(ticker: str, service: AssetService = Depends(get_a
 async def get_asset_news(ticker: str, service: AssetService = Depends(get_asset_service)):
     data = await service.get_news(ticker)
     return json.loads(data)
+
+@router.get("/{ticker}/indicators", response_model=Indicators)
+async def get_asset_indicators(
+    ticker: str,
+    service: AssetService = Depends(get_asset_service),
+    current_user: User = Depends(get_current_user),
+):
+    """RSI(14), médias de 20/200 dias, volatilidade anual, maior queda e sinais do gráfico (1 ano),
+    mais a adequação do risco ao perfil do usuário logado. Não é recomendação de investimento."""
+    return await service.get_indicators(ticker, current_user.investor_profile)

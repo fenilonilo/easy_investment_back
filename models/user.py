@@ -1,11 +1,11 @@
 import uuid
 from curl_cffi.requests.session import BaseSession
-from sqlalchemy import Column, String, Date, Boolean, DateTime, CheckConstraint, ForeignKey, func
+from sqlalchemy import Column, String, Date, Boolean, DateTime, CheckConstraint, ForeignKey, LargeBinary, func
 from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.sql import func
 from infrastructure.database import Base
 from pydantic import BaseModel, EmailStr
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import deferred, relationship
 from datetime import date
 from typing import Literal
 
@@ -24,6 +24,14 @@ class User(Base):
     is_active = Column(Boolean, default=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+    # Foto de perfil (scripts/migrations/001_user_avatar.sql). deferred: login/listas não carregam os bytes.
+    # ponytail: bytes no Postgres (<=2 MB, 1 por usuário); mover para object storage se crescer.
+    avatar = deferred(Column(LargeBinary, nullable=True))
+    avatar_mime = Column(String(32), nullable=True)
+
+    @property
+    def has_avatar(self) -> bool:
+        return self.avatar_mime is not None
 
     __table_args__ = (
         CheckConstraint(
@@ -84,6 +92,7 @@ class UserResponse(BaseModel):
     birth_date: date
     investor_profile: str
     is_active: bool
+    has_avatar: bool = False
 
     class Config:
         from_attributes = True

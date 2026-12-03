@@ -39,6 +39,12 @@ INSTRUCTIONS = [
     "crescimento e risco; AGGRESSIVE — pode aprofundar em volatilidade, "
     "múltiplos de crescimento e teses mais arriscadas. O perfil muda a ênfase "
     "e o tom, nunca os fatos.",
+    "Ao avaliar risco de um ativo, use `indicadores_tecnicos`: cite a volatilidade "
+    "e a maior queda em números e, se `profile_fit.fits` for falso, avise com "
+    "clareza que o risco está acima do perfil do usuário. Sinais do gráfico "
+    "(RSI, rompimento) descrevem o passado, não preveem o preço.",
+    "Notícias vêm com `tags` (resultado, proventos, fusao_aquisicao, juridico, "
+    "risco, macro...). Use-as para destacar o que pode mover o ativo.",
     "Se o usuário pedir para adicionar ou remover um ativo da watchlist, use a "
     "tool correspondente e confirme o que foi feito. Nunca altere a watchlist "
     "sem o usuário ter pedido.",

@@ -3,10 +3,11 @@ import asyncio
 import logging
 from fastapi import HTTPException
 from typing import List, Optional
-from models.asset import Asset, AssetQuote
+from models.asset import Asset, AssetQuote, Indicators
 from core.config import CACHE_TTL_SECONDS
 from infrastructure.cache import ICacheProvider
 from infrastructure.providers import IAssetProvider, format_ticker
+from services.signals import profile_fit, tag_and_dedupe, technical_signals
 
 logger = logging.getLogger(__name__)
 
@@ -123,7 +124,17 @@ class AssetService:
 
     async def get_news(self, ticker: str):
         ticker = format_ticker(ticker)
-        return await self._get_with_cache(
-            f"news_{ticker}", 1800,
-            lambda: self.provider.get_news(ticker), ticker
-        )
+
+        async def fetch():
+            return tag_and_dedupe(await self.provider.get_news(ticker))
+
+        return await self._get_with_cache(f"news_{ticker}", 1800, fetch, ticker)
+
+    async def get_indicators(self, ticker: str, investor_profile: Optional[str] = None) -> Indicators:
+        """RSI, médias, volatilidade e sinais sobre 1 ano de fechamentos (reusa o cache do histórico)."""
+        closes = [p["close"] for p in json.loads(await self.get_history(ticker, "1y"))
+                  if p.get("close") is not None]
+        # 1 ano de candles diários: ~252 em bolsa, ~365 em cripto -> anualiza pelo que o ativo tem.
+        data = technical_signals(closes, per_year=max(252, len(closes)))
+        fit = profile_fit(data["volatility_annual_pct"], investor_profile) if investor_profile else None
+        return Indicators(ticker=format_ticker(ticker), profile_fit=fit, **data)

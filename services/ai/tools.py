@@ -13,7 +13,7 @@ gerador de streaming, que continua vivo depois do request ter terminado.
 import json
 import logging
 import time
-from typing import Any, Callable, List
+from typing import Any, Callable, List, Optional
 from uuid import UUID
 
 from sqlalchemy.orm.attributes import flag_modified
@@ -82,7 +82,7 @@ async def _executar(nome: str, alvo: str, coro) -> str:
 # --------------------------------------------------------------------------
 
 
-def build_asset_tools(service: AssetService) -> List[Callable]:
+def build_asset_tools(service: AssetService, investor_profile: Optional[str] = None) -> List[Callable]:
     async def cotacao_atual(ticker: str) -> str:
         """Cotação atual de um ativo, com nome e direção do movimento.
 
@@ -146,6 +146,19 @@ def build_asset_tools(service: AssetService) -> List[Callable]:
         """
         return await _executar("buscar_ativos", termo, service.search_assets(termo))
 
+    async def indicadores_tecnicos(ticker: str) -> str:
+        """Indicadores técnicos de 1 ano: RSI(14), médias de 20 e 200 dias,
+        volatilidade anual, maior queda, sinais do gráfico (rompimento,
+        sobrevendido...) e se o risco combina com o perfil do usuário
+        (`profile_fit`). Use ao avaliar risco ou momento de um ativo.
+
+        Args:
+            ticker: Código do ativo. Ex.: "PETR4", "AAPL", "BTC".
+        """
+        return await _executar(
+            "indicadores_tecnicos", ticker, service.get_indicators(ticker, investor_profile)
+        )
+
     return [
         cotacao_atual,
         historico_precos,
@@ -153,6 +166,7 @@ def build_asset_tools(service: AssetService) -> List[Callable]:
         historico_dividendos,
         noticias_do_ativo,
         buscar_ativos,
+        indicadores_tecnicos,
     ]
 
 

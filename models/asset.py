@@ -1,5 +1,5 @@
 from pydantic import BaseModel
-from typing import Optional
+from typing import List, Optional
 
 
 class Asset(BaseModel):
@@ -40,3 +40,29 @@ class NewsItem(BaseModel):
     publisher: str
     summary: Optional[str] = ""
     provider_publish_time: str
+    tags: List[str] = []  # resultado, proventos, fusao_aquisicao... (services/signals.py)
+
+
+class Signal(BaseModel):
+    key: str
+    label: str
+
+
+class ProfileFit(BaseModel):
+    risk_level: Optional[str]  # baixo | moderado | alto | None (histórico curto)
+    fits: Optional[bool]
+    message: str
+
+
+class Indicators(BaseModel):
+    """Indicadores técnicos sobre 1 ano de fechamentos diários. Descreve o gráfico, não recomenda."""
+    ticker: str
+    last_close: Optional[float]
+    rsi14: Optional[float]
+    ma20: Optional[float]
+    ma200: Optional[float]
+    high20: Optional[float]
+    volatility_annual_pct: Optional[float]
+    max_drawdown_pct: Optional[float]
+    signals: List[Signal]
+    profile_fit: Optional[ProfileFit] = None

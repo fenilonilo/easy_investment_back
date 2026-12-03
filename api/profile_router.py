@@ -38,9 +38,27 @@ async def validated_assets(
     return assets
 
 
+async def profile_warnings(
+        assets: List[Asset] = Depends(validated_assets),
+        service: AssetService = Depends(get_asset_service),
+        current_user: User = Depends(get_current_user),
+) -> List[str]:
+    """Avisos de ativos com risco acima do perfil do usuário. Só informa, nunca bloqueia;
+    falha/timeout do provider -> sem aviso (fail open)."""
+    tickers = list(dict.fromkeys(a.ticker for a in assets))
+
+    async def check(t):
+        ind = await asyncio.wait_for(service.get_indicators(t, current_user.investor_profile), timeout=8)
+        return f"{t}: {ind.profile_fit.message}" if ind.profile_fit and ind.profile_fit.fits is False else None
+
+    results = await asyncio.gather(*(check(t) for t in tickers), return_exceptions=True)
+    return [r for r in results if isinstance(r, str)]
+
+
 @router.post("/watchlist/add", status_code=status.HTTP_200_OK)
 def add_to_watchlist(
         assets: List[Asset] = Depends(validated_assets),
+        warnings: List[str] = Depends(profile_warnings),
         db: Session = Depends(get_db),
         current_user: User = Depends(get_current_user)
 ):
@@ -79,7 +97,8 @@ def add_to_watchlist(
         flag_modified(watchlist, "tickers")
 
     db.commit()
-    return {"message": "Ativos processados com sucesso!", "added_count": len(new_assets_dicts)}
+    return {"message": "Ativos processados com sucesso!", "added_count": len(new_assets_dicts),
+            "warnings": warnings}
 
 
 @router.post("/watchlist/remove", status_code=status.HTTP_200_OK)
