@@ -48,7 +48,7 @@ def add_to_watchlist(
     watchlist = db.query(UserWatchlist).filter(UserWatchlist.user_id == current_user.id).with_for_update().first()
 
     # Converte os objetos Pydantic para dicionários
-    new_assets_dicts = [a.dict() for a in assets]
+    new_assets_dicts = [a.model_dump(exclude_none=True) for a in assets]
 
     # 2. Se não existir, cria uma nova com todos os ativos da lista
     if not watchlist:

@@ -86,7 +86,7 @@ class YahooFinanceProvider(IAssetProvider):
 
         return AssetQuote(
             ticker=ticker.upper(),
-            name=(info.get('shortName') or info.get('longName') or ticker).strip(),
+            name=" ".join((info.get('shortName') or info.get('longName') or ticker).split()),
             icon_url=favicon_url(info.get('website')),
             price_usd=price,
             currency=info.get('currency'),
@@ -109,8 +109,10 @@ class YahooFinanceProvider(IAssetProvider):
                     ticker = item.get("symbol")
                     assets.append(Asset(
                         ticker=ticker,
-                        name=item.get("shortname") or ticker,
-                        icon_url=""
+                        name=" ".join((item.get("shortname") or item.get("longname") or ticker).split()),
+                        icon_url="",
+                        exchange=item.get("exchDisp"),
+                        type=item.get("typeDisp"),
                     ))
                 return assets
             except Exception:

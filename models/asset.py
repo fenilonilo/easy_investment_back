@@ -6,6 +6,8 @@ class Asset(BaseModel):
     ticker: str
     name: str
     icon_url: str
+    exchange: Optional[str] = None  # ex.: "NASDAQ", "São Paulo" (só na busca)
+    type: Optional[str] = None      # ex.: "Equity", "ETF", "Cryptocurrency"
 
 class AssetRemove(BaseModel):
     ticker: str
