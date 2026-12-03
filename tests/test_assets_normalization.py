@@ -119,9 +119,50 @@ class FakeStock:
         return self._hist
 
 
-def _provider(monkeypatch, stock):
+class FakeSearch:
+    """yf.Search fake: {consulta: (quotes, news)}; consulta desconhecida = vazio."""
+    def __init__(self, table):
+        self.table, self.calls = table, []
+
+    def __call__(self, q, news_count=5):
+        self.calls.append(q)
+        quotes, news = self.table.get(q, ([], []))
+        return type("R", (), {"quotes": quotes, "news": news})()
+
+
+def _provider(monkeypatch, stock, search=None):
     monkeypatch.setattr(prov_mod.yf, "Ticker", lambda t: stock)
+    monkeypatch.setattr(prov_mod.yf, "Search", search or FakeSearch({}))
     return YahooFinanceProvider()
+
+
+class _NewsDown(FakeStock):
+    @property
+    def news(self):
+        raise RuntimeError("*** YAHOO! FINANCE IS CURRENTLY DOWN! ***")
+
+    @news.setter
+    def news(self, v):
+        pass
+
+
+def test_company_query():
+    assert prov_mod.company_query("Petróleo Brasileiro S.A. - Petrobras") == "Petrobras"
+    assert prov_mod.company_query("Vale S.A.") == "Vale"
+    assert prov_mod.company_query("Apple Inc.") == "Apple"
+
+
+async def test_news_cai_para_search_pelo_nome_quando_ticker_news_quebra(monkeypatch):
+    search = FakeSearch({
+        "PETR4.SA": ([{"longname": "Petróleo Brasileiro S.A. - Petrobras"}], []),
+        "Petrobras": ([], [{"title": "T", "link": "https://x/1", "publisher": "P",
+                            "providerPublishTime": 1700000000}]),
+    })
+    p = _provider(monkeypatch, _NewsDown({"regularMarketPrice": 1}), search)
+    out = await p.get_news("PETR4")
+    assert search.calls == ["PETR4.SA", "Petrobras"]
+    assert out[0].title == "T" and out[0].link == "https://x/1"
+    assert out[0].provider_publish_time == "2023-11-14T22:13:20Z"
 
 
 async def test_provider_vazio_ticker_invalido_levanta(monkeypatch):

@@ -84,14 +84,14 @@ async def test_checagem_de_posse_busca_sem_filtro_de_user_id():
 
 
 async def test_ler_mensagens_de_sessao_alheia_falha():
-    db = FakeDb({"s1": sessao("s1", OUTRO_ID, get_chat_history=lambda: [])})
+    db = FakeDb({"s1": sessao("s1", OUTRO_ID, get_messages=lambda **kw: [])})
     with pytest.raises(SessionNotFound):
         await servico(db).get_session_messages("s1", MEU_ID)
 
 
 async def test_ler_mensagens_da_propria_sessao():
     mensagens = [SimpleNamespace(role="user", content="oi", created_at=1)]
-    db = FakeDb({"s1": sessao("s1", MEU_ID, get_chat_history=lambda: mensagens)})
+    db = FakeDb({"s1": sessao("s1", MEU_ID, get_messages=lambda **kw: mensagens)})
 
     resultado = await servico(db).get_session_messages("s1", MEU_ID)
 

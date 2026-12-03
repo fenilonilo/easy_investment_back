@@ -1,5 +1,7 @@
 import yfinance as yf
 import asyncio
+import re
+from datetime import datetime, timezone
 import httpx
 from abc import ABC, abstractmethod
 from models.asset import Asset, AssetQuote, HistoryPoint, Dividend, Financials, NewsItem
@@ -25,6 +27,39 @@ def favicon_url(website: Optional[str]) -> str:
         return ""
     domain = website.replace('https://', '').replace('http://', '').replace('www.', '').split('/')[0]
     return f"https://www.google.com/s2/favicons?domain={domain}&sz=128"
+
+
+_CORP_SUFFIX = re.compile(r"[,]?\s+(S\.?A\.?|Inc\.?|Corp\.?|Corporation|Ltd\.?|plc|N\.?V\.?|AG|SE)$", re.I)
+
+
+def company_query(name: str) -> str:
+    """'Petróleo Brasileiro S.A. - Petrobras' -> 'Petrobras'; 'Vale S.A.' -> 'Vale'."""
+    return _CORP_SUFFIX.sub("", name.split(" - ")[-1]).strip()
+
+
+def search_news(ticker: str, count: int = 5) -> List[NewsItem]:
+    """Notícias via Yahoo Search. Ticker da B3 raramente tem notícia própria, então
+    cai para o nome da empresa. Síncrono: rodar em executor."""
+    found = yf.Search(ticker, news_count=count)
+    items = found.news or []
+    if not items and found.quotes:
+        q = found.quotes[0]
+        name = company_query(q.get("longname") or q.get("shortname") or "")
+        if name:
+            items = yf.Search(name, news_count=count).news or []
+    out = []
+    for n in items[:count]:
+        ts = n.get("providerPublishTime")
+        out.append(NewsItem(
+            title=n.get("title", ""),
+            summary="",
+            link=n.get("link", ""),
+            publisher=n.get("publisher") or "Yahoo Finance",
+            provider_publish_time=(
+                datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if ts else ""
+            ),
+        ))
+    return out
 
 
 def _has_price(info) -> bool:
@@ -153,9 +188,17 @@ class YahooFinanceProvider(IAssetProvider):
     async def get_news(self, ticker: str) -> List[NewsItem]:
         stock = await self._get_ticker_object(ticker)
         loop = asyncio.get_event_loop()
-        news = await loop.run_in_executor(None, lambda: stock.news)
+        try:
+            news = await loop.run_in_executor(None, lambda: stock.news)
+        except Exception:
+            # Yahoo derrubou o endpoint de news do Ticker (yfinance 1.2: "FINANCE IS CURRENTLY DOWN");
+            # o Search segue respondendo.
+            news = None
 
         if not news:
+            fallback = await loop.run_in_executor(None, lambda: search_news(format_ticker(ticker)))
+            if fallback:
+                return fallback
             await self._ensure_exists(stock, ticker)
             return []
 

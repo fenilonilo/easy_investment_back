@@ -168,7 +168,12 @@ class AIChatService:
     ) -> List[Dict[str, Any]]:
         session = await self._get_owned_session(session_id, user_id)
         mensagens = []
-        for message in session.get_chat_history() or []:
+        # get_chat_history() inclui runs com ERROR: quando o Gemini cai e a Groq
+        # refaz a run, a pergunta aparecia duas vezes no histórico. O contexto do
+        # modelo já ignora essas runs; o histórico mostrado tem que bater com ele.
+        for message in session.get_messages(
+            skip_roles=["system", "tool"], skip_statuses=[RunStatus.error]
+        ) or []:
             conteudo = getattr(message, "content", None)
             if isinstance(conteudo, str):
                 conteudo = _CONTEXTO_INJETADO.sub("", conteudo)

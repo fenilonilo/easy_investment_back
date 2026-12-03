@@ -393,7 +393,7 @@ async def test_historico_remove_o_contexto_injetado(monkeypatch):
         content='oi\n\n<additional context>\n{"nome": "Felipe"}\n</additional context>',
         created_at=1,
     )
-    sessao = SimpleNamespace(get_chat_history=lambda: [msg])
+    sessao = SimpleNamespace(get_messages=lambda **kw: [msg])
     servico, _ = montar(monkeypatch)
 
     async def get_session(**kw):
@@ -404,3 +404,34 @@ async def test_historico_remove_o_contexto_injetado(monkeypatch):
     mensagens = await servico.get_session_messages("s1", "u1")
 
     assert mensagens[0]["content"] == "oi"
+
+
+async def test_historico_ignora_run_com_erro_do_fallback(monkeypatch):
+    """Gemini cai antes do 1º token, a Groq refaz: a pergunta não pode aparecer 2x."""
+    from agno.models.message import Message
+    from agno.run.agent import RunOutput
+    from agno.run.base import RunStatus
+    from agno.session.agent import AgentSession
+
+    pergunta = "Como está minha watchlist hoje?"
+
+    def run(status, *msgs):
+        return RunOutput(run_id=str(status), session_id="s1", status=status, messages=list(msgs))
+
+    sessao = AgentSession(session_id="s1", user_id="u1", runs=[
+        run(RunStatus.error, Message(role="user", content=pergunta)),
+        run(RunStatus.completed, Message(role="user", content=pergunta),
+            Message(role="assistant", content="Resposta")),
+    ])
+    servico, _ = montar(monkeypatch)
+
+    async def get_session(**kw):
+        return sessao
+
+    servico.runtime.db.get_session = get_session
+
+    mensagens = await servico.get_session_messages("s1", "u1")
+
+    assert [(m["role"], m["content"]) for m in mensagens] == [
+        ("user", pergunta), ("assistant", "Resposta")]
+
