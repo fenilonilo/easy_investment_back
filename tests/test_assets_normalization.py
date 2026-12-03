@@ -1,5 +1,6 @@
 """AssetService: normalização de ticker, 404 consistente, intraday e currency (sem Yahoo real)."""
 
+import asyncio
 import json
 
 import pandas as pd
@@ -50,7 +51,7 @@ class FakeProvider:
 def no_yf(monkeypatch):
     def boom(*a, **k):
         raise RuntimeError("sem rede")
-    monkeypatch.setattr(svc_mod.yf, "Ticker", boom)
+    monkeypatch.setattr(prov_mod.yf, "Ticker", boom)
 
 
 @pytest.mark.parametrize("raw,esperado", [
@@ -143,3 +144,63 @@ async def test_provider_intraday_usa_datetime_iso(monkeypatch):
     p = _provider(monkeypatch, FakeStock({"regularMarketPrice": 1}, hist=df))
     assert (await p.get_history("AAPL", "1d", "5m"))[0].date.startswith("2024-01-02T14:30")
     assert (await p.get_history("AAPL", "1mo", "1d"))[0].date == "2024-01-02"
+
+
+# ---- resiliência / lote / variação ----
+class DownProvider(FakeProvider):
+    async def get_news(self, t):
+        raise RuntimeError("*** YAHOO! FINANCE IS CURRENTLY DOWN! ***")
+
+    async def get_quote(self, t):
+        if t == "DOWN":
+            raise RuntimeError("timeout")
+        if t == "NOPE":
+            raise ValueError("nao encontrado")
+        return await super().get_quote(t)
+
+
+async def test_provedor_fora_vira_503_sem_cache():
+    cache = FakeCache()
+    with pytest.raises(HTTPException) as e:
+        await AssetService(DownProvider(), cache).get_news("AAPL")
+    assert e.value.status_code == 503 and not cache.store
+
+
+async def test_quotes_em_lote_ignora_falhas_e_dedup():
+    prov = DownProvider()
+    out = await AssetService(prov, FakeCache()).get_quotes(["aapl", "AAPL", "DOWN", "NOPE", " "])
+    assert [q.ticker for q in out] == ["AAPL"]
+    assert prov.calls.count(("quote", "AAPL")) == 1
+
+
+def test_rota_quotes_nao_colide_com_ticker():
+    app = FastAPI()
+    app.include_router(asset_router.router)
+    app.dependency_overrides[get_current_user] = lambda: object()
+    app.dependency_overrides[asset_router.get_asset_service] = lambda: AssetService(FakeProvider(), FakeCache())
+    r = TestClient(app).get("/assets/quotes?tickers=AAPL,PETR4")
+    assert r.status_code == 200 and [q["ticker"] for q in r.json()] == ["AAPL", "PETR4.SA"]
+
+
+async def test_variacao_contra_fechamento_anterior(monkeypatch):
+    info = {"regularMarketPrice": 110, "regularMarketOpen": 120, "regularMarketPreviousClose": 100,
+            "currency": "USD", "website": "https://www.apple.com/br"}
+    q = await _provider(monkeypatch, FakeStock(info)).get_quote("AAPL")
+    assert q.change_percent == 10.0 and q.direction == "subindo" and q.previous_close == 100
+    assert q.icon_url.endswith("domain=apple.com&sz=128")
+
+
+async def test_stale_while_revalidate_serve_copia_velha_quando_provedor_cai():
+    cache = FakeCache()
+    cache.store["stale:news_AAPL"] = '[{"title":"velha"}]'
+    s = AssetService(DownProvider(), cache)
+    assert json.loads(await s.get_news("AAPL"))[0]["title"] == "velha"  # sem 503
+    await asyncio.sleep(0)  # revalidação em background falha calada
+    assert "news_AAPL" not in cache.store
+
+
+async def test_refresh_grava_fresca_e_velha():
+    cache = FakeCache()
+    await AssetService(FakeProvider(), cache).get_asset_quote("AAPL")
+    assert {"quote_AAPL", "stale:quote_AAPL"} <= set(cache.store)
+    assert cache.ttls["stale:quote_AAPL"] > cache.ttls["quote_AAPL"]

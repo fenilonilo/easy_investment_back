@@ -1,5 +1,5 @@
 import json
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from typing import List, Literal, Optional
 from models.asset import AssetQuote, HistoryPoint, Dividend, Financials, NewsItem, Asset
 from core.security import get_current_user
@@ -24,6 +24,15 @@ async def list_assets(
     Retorna a lista de ativos. Se 'search' for enviado, busca na base global do Yahoo.
     """
     return await service.search_assets(search)
+
+@router.get("/quotes", response_model=List[AssetQuote])
+async def get_quotes(
+    tickers: str = Query(..., description="Tickers separados por vírgula (máx. 50)"),
+    service: AssetService = Depends(get_asset_service),
+):
+    """Cotações em lote (paralelo). Ativos indisponíveis ficam fora da resposta."""
+    lista = [t for t in tickers.split(",") if t.strip()][:50]
+    return await service.get_quotes(lista)
 
 @router.get("/{ticker}", response_model=AssetQuote)
 async def get_asset(

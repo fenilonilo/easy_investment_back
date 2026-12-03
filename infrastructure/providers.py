@@ -19,6 +19,14 @@ def format_ticker(ticker: str) -> str:
     return ticker
 
 
+def favicon_url(website: Optional[str]) -> str:
+    """Logo via favicon do site oficial (a Clearbit Logo API foi descontinuada)."""
+    if not website:
+        return ""
+    domain = website.replace('https://', '').replace('http://', '').replace('www.', '').split('/')[0]
+    return f"https://www.google.com/s2/favicons?domain={domain}&sz=128"
+
+
 def _has_price(info) -> bool:
     return bool(info) and 'regularMarketPrice' in info
 
@@ -71,21 +79,19 @@ class YahooFinanceProvider(IAssetProvider):
         if not _has_price(info):
             raise ValueError(f"Ativo {ticker} não encontrado")
 
-        price = info.get('regularMarketPrice') or info.get('previousClose', 0)
-        open_price = info.get('regularMarketOpen') or price
-        change = ((price - open_price) / open_price * 100) if open_price else 0
-
-        icon_url = info.get('logo_url')
-        if not icon_url and info.get('website'):
-            domain = info.get('website').replace('https://', '').replace('http://', '').split('/')[0]
-            icon_url = f"https://logo.clearbit.com/{domain}"
+        price = float(info.get('regularMarketPrice') or info.get('previousClose') or 0)
+        prev = info.get('regularMarketPreviousClose') or info.get('previousClose')
+        # Variação do dia é contra o fechamento anterior (padrão de mercado), não contra a abertura.
+        change = ((price - prev) / prev * 100) if prev else 0.0
 
         return AssetQuote(
             ticker=ticker.upper(),
-            name=info.get('shortName') or info.get('longName') or ticker,
-            icon_url=icon_url or "",
-            price_usd=float(price),
+            name=(info.get('shortName') or info.get('longName') or ticker).strip(),
+            icon_url=favicon_url(info.get('website')),
+            price_usd=price,
             currency=info.get('currency'),
+            previous_close=float(prev) if prev else None,
+            change_percent=round(change, 2),
             direction="subindo" if change > 0 else "caindo" if change < 0 else "estável"
         )
 
@@ -104,7 +110,7 @@ class YahooFinanceProvider(IAssetProvider):
                     assets.append(Asset(
                         ticker=ticker,
                         name=item.get("shortname") or ticker,
-                        icon_url=f"https://logo.clearbit.com/{ticker.split('.')[0]}.com"
+                        icon_url=""
                     ))
                 return assets
             except Exception:

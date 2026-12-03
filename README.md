@@ -143,7 +143,8 @@ Abra no navegador: [http://localhost:8000/docs](http://localhost:8000/docs)
 | Método | Rota | Descrição |
 |---|---|---|
 | `GET` | `/assets?search=PETR` | Busca global de tickers |
-| `GET` | `/assets/{ticker}` | Cotação atual do ativo |
+| `GET` | `/assets/{ticker}` | Cotação atual (preço, moeda, variação % do dia, fechamento anterior) |
+| `GET` | `/assets/quotes?tickers=AAPL,PETR4` | Cotações em lote (paralelo; indisponíveis ficam de fora) |
 | `GET` | `/assets/{ticker}/history?period=1mo` | Histórico de preços |
 | `GET` | `/assets/{ticker}/news` | Notícias relacionadas |
 | `GET` | `/assets/{ticker}/dividends` | Histórico de dividendos |

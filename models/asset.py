@@ -14,6 +14,8 @@ class AssetQuote(Asset):
     price_usd: float
     direction: str  # "subindo", "caindo", "estável"
     currency: Optional[str] = None  # ISO (USD, BRL...) da moeda em que price_usd está cotado
+    previous_close: Optional[float] = None
+    change_percent: Optional[float] = None  # variação % vs fechamento anterior
 
 class HistoryPoint(BaseModel):
     date: str

@@ -13,8 +13,13 @@ class ICacheProvider(ABC):
 
 
 class RedisCache(ICacheProvider):
+    # Um pool por processo: criar o client por request abria conexão nova a cada chamada.
+    _client: Optional[redis.Redis] = None
+
     def __init__(self):
-        self.client = redis.from_url(REDIS_URL, decode_responses=True)
+        if RedisCache._client is None:
+            RedisCache._client = redis.from_url(REDIS_URL, decode_responses=True)
+        self.client = RedisCache._client
 
     async def get(self, key: str) -> Optional[str]:
         return await self.client.get(key)
